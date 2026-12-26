@@ -18,7 +18,7 @@ For users with more history, we hit both:
   - /user/{username}/comments.rss  → comments only
 """
 
-import asyncio
+import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import AsyncGenerator
@@ -27,25 +27,13 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
+from .connected_clients import ConnectedSourceFetchError
+
 from .base_parser import BaseParser
 from ..schemas.post import PostCreate
 
 _RSS_BASE = "https://www.reddit.com"
 _SKIP_CONTENT = {"[removed]", "[deleted]", ""}
-
-_USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-]
-_ua_index = 0
-
-
-def _next_ua() -> str:
-    global _ua_index
-    ua = _USER_AGENTS[_ua_index % len(_USER_AGENTS)]
-    _ua_index += 1
-    return ua
-
 
 # Atom namespace used by Reddit's RSS feeds
 _ATOM_NS = "http://www.w3.org/2005/Atom"
@@ -62,10 +50,9 @@ class RedditLiveClient(BaseParser):
     """
 
     async def parse(self, username: str, user_id: UUID) -> AsyncGenerator[PostCreate, None]:
-        username = username.strip().lstrip("u/").lstrip("/").strip()
-        if not username:
-            print("[RedditLiveClient] ERROR: empty username")
-            return
+        username = username.strip().removeprefix("/u/").removeprefix("u/").removeprefix("@").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", username):
+            raise ConnectedSourceFetchError("Enter a Reddit username, such as spez or u/spez.")
 
         print(f"[RedditLiveClient] starting RSS fetch for u/{username}")
 
@@ -79,13 +66,16 @@ class RedditLiveClient(BaseParser):
             (f"{_RSS_BASE}/user/{username}.rss", "overview"),
         ]
 
+        errors = []
         for feed_url, feed_kind in feeds:
-            async for post in self._fetch_rss(feed_url, feed_kind, user_id, seen_ids):
-                yield post
-                count += 1
-
-            # Small delay between feeds
-            await asyncio.sleep(1.0)
+            try:
+                async for post in self._fetch_rss(feed_url, feed_kind, user_id, seen_ids):
+                    yield post
+                    count += 1
+            except ConnectedSourceFetchError as exc:
+                errors.append(exc)
+        if count == 0 and errors:
+            raise errors[0]
 
         print(f"[RedditLiveClient] DONE — {count} items for u/{username}")
 
@@ -98,10 +88,9 @@ class RedditLiveClient(BaseParser):
     ) -> AsyncGenerator[PostCreate, None]:
 
         headers = {
-            "User-Agent": _next_ua(),
+            "User-Agent": "ShadowSelf/0.1 (public RSS reader)",
             "Accept": "application/rss+xml, application/xml, text/xml, */*",
             "Accept-Language": "en-US,en;q=0.9",
-            "Referer": "https://www.reddit.com/",
         }
 
         async with httpx.AsyncClient(
@@ -112,34 +101,19 @@ class RedditLiveClient(BaseParser):
             try:
                 resp = await client.get(url)
             except httpx.HTTPError as exc:
-                print(f"[RedditLiveClient] [{feed_kind}] NETWORK ERROR: {exc}")
-                return
-
-            print(f"[RedditLiveClient] [{feed_kind}] HTTP {resp.status_code} — {url}")
-
+                raise ConnectedSourceFetchError("Reddit could not be reached. Try again or upload a Reddit data export ZIP.") from exc
             if resp.status_code == 404:
-                print(f"[RedditLiveClient] [{feed_kind}] 404 — feed not found")
                 return
             if resp.status_code == 403:
-                print(f"[RedditLiveClient] [{feed_kind}] 403 — account private/suspended")
-                return
+                raise ConnectedSourceFetchError("Reddit denied access to the public feed. Upload your Reddit data export ZIP instead.")
             if resp.status_code == 429:
-                wait = int(resp.headers.get("Retry-After", "15"))
-                print(f"[RedditLiveClient] [{feed_kind}] rate limited — sleeping {wait}s")
-                await asyncio.sleep(wait)
-                return
-
+                raise ConnectedSourceFetchError("Reddit is rate limiting requests. Try later or upload a Reddit data export ZIP.")
             if resp.status_code != 200:
-                print(f"[RedditLiveClient] [{feed_kind}] unexpected status {resp.status_code}")
-                return
-
-            # Parse XML
+                raise ConnectedSourceFetchError(f"Reddit returned HTTP {resp.status_code}. Try again or upload a Reddit data export ZIP.")
             try:
                 root = ET.fromstring(resp.text)
             except ET.ParseError as exc:
-                print(f"[RedditLiveClient] [{feed_kind}] XML parse error: {exc}")
-                print(f"[RedditLiveClient] [{feed_kind}] raw preview: {resp.text[:300]}")
-                return
+                raise ConnectedSourceFetchError("Reddit returned an unreadable feed. Try uploading a Reddit data export ZIP.") from exc
 
             # Reddit RSS is Atom format: <feed> with <entry> children
             entries = root.findall("atom:entry", _NS)

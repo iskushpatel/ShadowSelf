@@ -1,262 +1,161 @@
- Live Demo: https://shadowself-lb24.onrender.com
+<div align="center">
+
 # ShadowSelf
-> **An AI system that shows how your online writing may be perceived — using data from your own social media.**
 
-ShadowSelf ingests your writing from sources you control, normalises it into a unified post store, and runs LLM agents to build a *perception mirror*: not a proof of who you are, but a reflection of how you are perceived by others based on your social media presence.
+**Explore how your online writing may come across.**
 
-Every result is tied to the data it came from and labelled with how reliable that source is, so you always know what the analysis is (and isn't) based on.
+An AI-powered reflection workspace for bringing together writing from GitHub, Reddit and other sources.
 
-<img width="1920" height="1080" alt="Screenshot (183)" src="https://github.com/user-attachments/assets/23c8bcbf-40b4-459e-a410-ac3ddf8ce00b" />
-<img width="1920" height="1080" alt="Screenshot (184)" src="https://github.com/user-attachments/assets/2e90042c-9d46-4c6b-ac71-022dc50f1677" />
-<img width="1920" height="1080" alt="Screenshot (185)" src="https://github.com/user-attachments/assets/5cacd062-146b-4693-a256-672711ffc5ea" />
+[Live deployment](https://shadowself-web.3hp22d1nwrf20.ap-southeast-2.cs.amazonlightsail.com/) · [Getting started](#-quick-start) · [AWS deployment](deploy/aws/README.md)
 
-
+</div>
 
 ---
 
-## How it works
+## Overview
 
+ShadowSelf collects writing you choose to share and generates a reflection on its tone, communication style, recurring topics and estimated Big Five patterns. Browse your sources, generate a reflection and revisit previous snapshots.
+
+These AI-generated estimates describe patterns in the submitted writing. They are exploratory and do not constitute a clinical assessment.
+
+## ✨ Features
+
+| Feature | Description |
+| --- | --- |
+| GitHub import | Collect public profile information, repositories and recent public activity by username. |
+| Reddit import | Read public posts and comments from RSS/Atom feeds by username when available. The local build also accepts account-owner ZIP exports. |
+| Gmail import | Import messages through Google OAuth after configuring the Google integration. |
+| Social exports | Upload supported LinkedIn, Facebook and Instagram archives. Available fields depend on the export format. |
+| Manual writing | Paste posts, notes or messages. Longer samples are split into chunks for analysis. |
+| Collection controls | Review source counts, remove imported items or disconnect the browser workspace. Saved snapshots remain in history. |
+| Big Five reflection | Explore estimates of openness, conscientiousness, extraversion, agreeableness and neuroticism. |
+| Sentiment and topics | Identify emotional tone and recurring themes across submitted writing. |
+| Profile synthesis | Combine agent outputs into a narrative with strengths, areas to consider and communication style. |
+| History | Revisit saved analysis snapshots in PostgreSQL. |
+| Help and navigation | Use the question-mark guide and responsive Sources, Reflection and History pages on desktop or mobile. |
+
+Reddit RSS availability depends on Reddit allowing the requests. ZIP upload is available in the local build for account-owner exports. Local development and testing are possible with the local build. Gmail requires Google OAuth configuration.
+
+## 🛠 Tech stack
+
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Frontend | React, TypeScript, Vite, React Router, Lucide | Responsive pages, navigation, icons and production builds |
+| Backend | Python, FastAPI, Uvicorn, Pydantic | Async HTTP API, request validation and application serving |
+| Database | PostgreSQL, SQLAlchemy asyncio, asyncpg | Stores workspaces, normalized posts and profile snapshots |
+| AI orchestration | LangChain, LangChain Groq, Groq | Coordinates sentiment, topic and personality agents and synthesizes reflections |
+| Ingestion | HTTPX, RSS/Atom XML, CSV/JSON/ZIP parsers | Fetches and normalizes source material |
+| Google integration | Google Auth, Google API client | Gmail OAuth and message retrieval |
+| Browser tooling | Playwright, Beautiful Soup | Optional LinkedIn rendering and HTML extraction helper |
+| Search | Tavily | Optional public-profile search helper |
+| Background processing | Celery, Redis | Task app and broker scaffolding for future background analysis |
+| Packaging | Docker, Docker Compose, uv, npm | Container builds, local services and dependency management |
+| Cloud | Amazon Lightsail, CloudFormation | Container hosting, managed PostgreSQL and infrastructure definitions |
+
+The current analysis endpoint runs in the request. The Celery analysis task remains a TODO. The compact AWS image excludes Playwright browser binaries; the full Dockerfile supports optional browser installation.
+
+The example configuration uses OpenAI's GPT-OSS 20B model hosted by Groq.
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+    U[User] --> UI[React web app]
+    UI --> API[FastAPI]
+    API --> I[Source importers]
+    I --> S[GitHub / Reddit RSS / uploads]
+    I --> DB[(PostgreSQL)]
+    API --> A[Analysis agents]
+    A --> G[Groq]
+    A --> DB
+    DB --> API
 ```
-Your data  →  Ingestion layer  →  raw_posts (Postgres)  →  LLM agents  →  Profile snapshot
+
+## 📂 Project structure
+
+```text
+Shadowself/
+├── backend/
+│   ├── agents/           # AI analysis
+│   ├── ingestion/        # Source clients and parsers
+│   ├── routers/          # API endpoints
+│   └── schemas/          # Request and response models
+├── db/                   # Database models and sessions
+├── frontend/             # React and TypeScript source
+├── frontend_static/      # Built frontend
+├── deploy/aws/          # Lightsail and CloudFormation deployment
+├── scripts/             # Local checks and smoke tests
+└── main.py              # FastAPI entry point
 ```
 
-1. **Collect** — connect or upload one or more sources
-2. **Analyze** — agents score OCEAN personality dimensions, dominant topics, tone, and communication style
-3. **Review** — every finding is labelled with its source tier so you know how much weight to give it
-
----
-
-## Source tiers
-
-Not all sources are equal. ShadowSelf labels each one so results are honest about confidence.
-
-| Tier | Sources | Why it matters |
-|---|---|---|
-| **Reliable** | Manual text paste, GitHub, Reddit (live API), Gmail OAuth | Real posts you authored, fetched directly |
-| **User export** | LinkedIn ZIP, Facebook/Instagram ZIP, Twitter/X ZIP | Your own GDPR export — authoritative but requires a manual download step |
-| **Reference only** | LinkedIn public URL, Meta public pages, Twitter public search | Scraped snapshots; limited content, no guarantee posts are yours. Labelled *Weak reference* in the UI — do not treat as primary signal |
-
----
-
-## Stack
-
-- **Backend** — FastAPI, SQLAlchemy (async), PostgreSQL, Redis-ready Celery
-- **Frontend** — Static HTML/CSS/JS served by FastAPI at `/`
-- **Analysis** — Groq LLM via LangChain agents
-- **Scraping** — Playwright (headless Chromium) for JS-rendered pages
-- **Observability** — optional LangSmith tracing
-
----
-
-## Quickstart
+## 🚀 Quick start
 
 ### Prerequisites
 
-- Python 3.11+
-- [uv](https://docs.astral.sh/uv/) — install with `pip install uv` or `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- Docker Desktop (for Postgres + Redis)
+- Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/)
+- Node.js 20+ and npm
+- Docker Desktop
+- A Groq API key for AI analysis
 
-### 1. Clone and install
+### 1. Install dependencies
 
-```bash
-git clone https://github.com/your-username/shadowself.git
-cd shadowself
+```powershell
 uv sync
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-### 2. Configure environment
+### 2. Configure the application
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Minimum required keys:
+Set `GROQ_API_KEY` in `.env`. Choose a model available to your Groq account using `GROQ_MODEL`. The example database URL matches the local Compose service. Keep your local `.env` out of Git.
 
-```env
-DATABASE_URL=postgresql+asyncpg://shadowself:shadowself_secret@localhost:5432/shadowself
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.1-8b-instant
-```
-
-See [Environment reference](#environment-reference) for all options.
-
-### 3. Start services
+### 3. Start PostgreSQL and the app
 
 ```powershell
 docker compose up -d
+uv run uvicorn main:app --reload
 ```
 
-Verify both containers are healthy:
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). API documentation is available at [/docs](http://127.0.0.1:8000/docs).
+
+For frontend development, run `npm --prefix frontend run dev` in a second terminal while the API is running.
+
+## 📖 Using ShadowSelf
+
+1. Open **Sources** and add writing or a public username.
+2. Review the collection and remove unwanted sources.
+3. Select **Analyze my writing**.
+4. Explore **Reflection** and **History**.
+
+Disconnecting a workspace clears its selection in the browser. Removing a source deletes its imported items from that workspace. Previously saved snapshots remain.
+
+## 🧪 Checks
 
 ```powershell
-docker compose ps
-# shadowself-postgres   Up (healthy)
-# shadowself-redis      Up (healthy)
-```
-
-### 4. Run the app
-
-```powershell
-uv run python -m uvicorn main:app --reload
-```
-
-Open `http://127.0.0.1:8000/` in your browser.
-
-### 5. Check it works
-
-```powershell
-# Syntax and import check
 .\scripts\test.ps1
-
-# End-to-end smoke test (GitHub — no token needed for public profiles)
+npm --prefix frontend run build
 .\scripts\smoke_mvp.ps1 -Source github -Account octocat
-
-# Other sources
-.\scripts\smoke_mvp.ps1 -Source reddit -Account spez
-.\scripts\smoke_mvp.ps1 -Source manual
-.\scripts\smoke_mvp.ps1 -Source gmail   -AccessToken "<google_access_token>"
-.\scripts\smoke_mvp.ps1 -Source linkedin -AccessToken "<linkedin_access_token>"
-.\scripts\smoke_mvp.ps1 -Source meta    -AccessToken "<meta_access_token>"
 ```
 
-The smoke script hits `/health`, ingests a source, calls `/analyze/{user_id}`, and prints the full profile JSON.
+The smoke test requires a running API and calls the configured AI provider. Reddit RSS can be tested with `-Source reddit -Account <username>`, subject to feed availability.
 
-For the browser flow:
+## ☁️ AWS deployment
 
-1. Click **Check health** to confirm the API and database are connected
-2. Enter a public GitHub username and click **Pull GitHub data**
-3. Click **Analyze profile**
-4. Review the OCEAN scores, topics, tone, and communication style
+The deployment guide covers [Lightsail, PostgreSQL and CloudFormation](deploy/aws/README.md). The estimated base cost is $45/month before usage charges and external AI costs. The $75 target is not a hard spending cap.
 
----
+The last confirmed deployment was `web.2`. Later local Reddit changes have not been published. Check the deployment state before relying on the live URL.
 
-## API endpoints
+## Limitations
 
-### Reliable sources
+- The public prototype has no user account system. Avoid submitting sensitive writing.
+- Public source availability and provider rate limits can affect imports.
+- Only submit material you have permission to use.
+- AI reflections are estimates and should not be used for clinical or consequential decisions.
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/ingest/github` | Public GitHub profile, repos, and events by username |
-| `POST` | `/ingest/reddit-live` | Public Reddit comments and submissions by username |
-| `POST` | `/ingest/gmail` | Gmail messages via OAuth token (readonly scope) |
-| `POST` | `/ingest/manual` | Direct text paste — Twitter/X exports, any freeform writing |
+## Contributing
 
-### User export (GDPR ZIP)
-
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/ingest/linkedin` | LinkedIn ZIP export (CSV/JSON) via multipart `file` field |
-| `POST` | `/ingest/meta` | Instagram ZIP export (JSON) via multipart `file` field |
-| `POST` | `/ingest/reddit-zip` | Reddit GDPR export |
-
-### Reference only (weak signal)
-
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/ingest/linkedin` | LinkedIn public URL — rendered with Playwright, limited content, labelled *Weak reference* |
-| `POST` | `/ingest/linkedin-search` | LinkedIn profile search via Tavily — reference only |
-
-> LinkedIn may serve a login wall for private or restricted profiles. Public URL scraping is best-effort.
-
-### Analysis and profile
-
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/analyze/{user_id}` | Run LLM agents; build profile snapshot from all ingested posts |
-| `GET` | `/profile/{user_id}` | Retrieve the latest profile snapshot |
-| `GET` | `/health` | API and database status |
-
-All ingestion endpoints normalise posts to `raw_posts`, deduplicate by content hash per user, then `/analyze/{user_id}` builds the snapshot.
-
----
-
-## Environment reference
-
-Copy `.env.example` to `.env`. Keys marked **required** must be set before the app will start.
-
-```env
-# === Required ===
-DATABASE_URL=postgresql+asyncpg://shadowself:shadowself_secret@localhost:5432/shadowself
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.1-8b-instant
-
-# === App ===
-PUBLIC_BASE_URL=http://127.0.0.1:8000   # Set to your deployed URL in production
-OAUTH_STATE_SECRET=long_random_string   # Auto-generated on Render; set manually elsewhere
-
-# === Optional: higher GitHub rate limits ===
-GITHUB_TOKEN=your_github_personal_access_token
-
-# === Optional: LinkedIn public profile search ===
-TAVILY_API_KEY=your_tavily_key
-TAVILY_API_URL=https://api.tavily.com
-
-# === Optional: Gmail OAuth ===
-GOOGLE_OAUTH_CLIENT_ID=
-GOOGLE_OAUTH_CLIENT_SECRET=
-
-# === Optional: LinkedIn OAuth ===
-LINKEDIN_CLIENT_ID=
-LINKEDIN_CLIENT_SECRET=
-
-# === Optional: Meta / Instagram OAuth ===
-META_APP_ID=
-META_APP_SECRET=
-
-# === Optional: LangSmith tracing ===
-LANGSMITH_TRACING=false
-LANGSMITH_API_KEY=
-LANGSMITH_PROJECT=shadowself
-
-# === Optional: Celery / Redis (not required for MVP) ===
-CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_BACKEND_URL=redis://localhost:6379/0
-```
-
----
-
-## OAuth setup
-
-Set `PUBLIC_BASE_URL` to your deployed URL, then register these callback URIs in each provider's developer dashboard:
-
-```
-https://your-app.onrender.com/oauth/gmail/callback
-https://your-app.onrender.com/oauth/linkedin/callback
-https://your-app.onrender.com/oauth/meta/callback
-```
-
-- **Gmail** — requires Gmail readonly scope
-- **LinkedIn** — uses OpenID Connect profile scopes
-- **Meta** — uses Graph API; `user_posts` permission may require app review for non-development users
-
----
-
-## Deployment
-
-### Docker
-
-```bash
-docker build -t shadowself .
-docker run -p 8000:8000 --env-file .env shadowself
-```
-
-### Generic host (uv)
-
-```bash
-uv sync
-playwright install chromium
-uv run uvicorn main:app --host 0.0.0.0 --port $PORT
-```
-
----
-
-## Caveats
-
-ShadowSelf builds a *perception mirror*, not a psychological assessment.
-
-- Results reflect patterns in your writing, not your personality or intentions
-- Confidence varies by source tier — a profile built from one weak reference source is very different from one built from 141 posts across Gmail and GitHub
-- OCEAN scores are model estimates, not validated psychometric measurements
-- Public scraping (LinkedIn URL, Meta pages) is best-effort and may break if providers change their pages or block the scraper
-
----
+Issues and pull requests are welcome. Include steps to reproduce bugs and run the local checks before submitting changes.

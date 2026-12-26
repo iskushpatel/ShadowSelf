@@ -12,3 +12,5 @@ wheels/
 
 # Local secrets
 .env
+frontend/node_modules/
+*.tsbuildinfo

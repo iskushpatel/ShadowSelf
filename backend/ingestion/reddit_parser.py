@@ -37,7 +37,7 @@ class RedditZipParser(BaseParser):
         processed = 0
 
         with zipfile.ZipFile(zip_path) as z:
-            csv_files = [n for n in z.namelist() if n.endswith(".csv")]
+            csv_files = [n for n in z.namelist() if n.lower().endswith(".csv") and self._detect_source_type(n) in {"reddit_post", "reddit_comment"}]
 
             for file_name in csv_files:
                 source_type = self._detect_source_type(file_name)

@@ -1,4 +1,6 @@
 import traceback
+import os
+import tempfile
 from uuid import UUID as _UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -68,6 +70,27 @@ async def ingest_reddit_zip_route(payload: IngestRedditZipRequest, db: AsyncSess
         user, ic, dc = await ingest_reddit_zip(db, user_id=payload.user_id, email=payload.email, username=payload.username, zip_path=payload.zip_path)
     except Exception as exc:
         raise _handle_exc(exc) from exc
+    return IngestResult(user_id=user.id, source="reddit_zip", ingested_count=ic, deduped_count=dc)
+
+
+@router.post("/reddit-upload", response_model=IngestResult, status_code=status.HTTP_201_CREATED)
+async def upload_reddit(request: Request, db: AsyncSession = Depends(get_db)) -> IngestResult:
+    form = await request.form()
+    upload = form.get("file")
+    if not upload or not getattr(upload, "filename", "").lower().endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Choose a Reddit ZIP export.")
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as temporary:
+            path = temporary.name
+            temporary.write(await upload.read())
+        user, ic, dc = await ingest_reddit_zip(db, user_id=_UUID(form["user_id"]) if form.get("user_id") else None,
+            email=None, username=None, zip_path=path)
+    except Exception as exc:
+        raise _handle_exc(exc) from exc
+    finally:
+        if path and os.path.exists(path):
+            os.unlink(path)
     return IngestResult(user_id=user.id, source="reddit_zip", ingested_count=ic, deduped_count=dc)
 
 

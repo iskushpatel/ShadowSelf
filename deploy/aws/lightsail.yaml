@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ShadowSelf Lightsail container service and PostgreSQL database
+
+Parameters:
+  DatabaseBlueprint:
+    Type: String
+    Default: postgres_17
+  DatabaseBundle:
+    Type: String
+    Default: small_2_0
+    AllowedValues:
+      - micro_2_0
+      - small_2_0
+
+Resources:
+  Database:
+    Type: AWS::Lightsail::Database
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RelationalDatabaseName: shadowself-db
+      RelationalDatabaseBlueprintId: !Ref DatabaseBlueprint
+      RelationalDatabaseBundleId: !Ref DatabaseBundle
+      MasterDatabaseName: shadowself
+      MasterUsername: shadowself
+      BackupRetention: true
+
+  ContainerService:
+    Type: AWS::Lightsail::Container
+    Properties:
+      ServiceName: shadowself-web
+      Power: small
+      Scale: 1
+
+Outputs:
+  DatabaseName:
+    Value: shadowself-db
+  ContainerServiceName:
+    Value: shadowself-web

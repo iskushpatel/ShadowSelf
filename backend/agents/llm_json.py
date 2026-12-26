@@ -23,7 +23,7 @@ class LLMJsonClient:
                 "GROQ_API_KEY is required for LLM agent analysis."
             )
 
-        self.model = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
         self.llm = ChatGroq(
             model=self.model,
             api_key=api_key,
