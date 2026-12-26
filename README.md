@@ -35,7 +35,7 @@ These AI-generated estimates describe patterns in the submitted writing. They ar
 | Help and navigation | Use the question-mark guide and responsive Sources, Reflection and History pages on desktop or mobile. |
 
 Reddit RSS availability depends on Reddit allowing the requests. ZIP upload is available in the local build for account-owner exports. Local development and testing are possible with the local build. Gmail requires Google OAuth configuration.
-
+<img width="1440" height="1113" alt="1440x1000-full" src="https://github.com/user-attachments/assets/e3d3b323-bd8f-448a-8248-2c40429c380f" />
 ## 🛠 Tech stack
 
 | Layer | Technology | Role |
