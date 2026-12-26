@@ -61,15 +61,69 @@ The example configuration uses OpenAI's GPT-OSS 20B model hosted by Groq.
 ```mermaid
 flowchart LR
     U[User] --> UI[React web app]
-    UI --> API[FastAPI]
+    UI --> API[FastAPI routes]
     API --> I[Source importers]
-    I --> S[GitHub / Reddit RSS / uploads]
+    S[GitHub / Reddit RSS / Gmail / uploads] --> I
     I --> DB[(PostgreSQL)]
-    API --> A[Analysis agents]
-    A --> G[Groq]
-    A --> DB
+    API --> R[Read collected posts]
+    DB --> R
+    R --> O[LangChain orchestrator]
+    O --> P[PersonalityAgent]
+    O --> T[TopicsAgent]
+    O --> E[SentimentAgent]
+    P --> B[ProfileBuilder]
+    T --> B
+    E --> B
+    P <--> G[Groq via ChatGroq]
+    T <--> G
+    E <--> G
+    B <--> G
+    B --> DB
     DB --> API
 ```
+
+The analysis route runs the LangChain workflow asynchronously within the request. The three analysis chains receive the same formatted posts through `RunnablePassthrough.assign`; the profile builder receives their outputs. Celery and Redis scaffolding is separate from this active path.
+
+## LangChain agents and prompts
+
+The [orchestrator](backend/agents/orchestrator.py) coordinates three analysis agents and a final profile builder. Each chain builds a prompt, calls `ChatGroq` and parses the JSON response using the shared [LLM client](backend/agents/llm_json.py). The client formats up to 40 posts, truncating each to 1,500 characters.
+
+| Component | Prompt instructions | Output |
+| --- | --- | --- |
+| [PersonalityAgent](backend/agents/personality_agent.py) | Estimate Big Five traits from linguistic signals, with evidence and confidence. Avoid diagnosis. | `ocean`, `confidence`, `rationale` |
+| [TopicsAgent](backend/agents/topics_agent.py) | Cluster posts into recurring themes, assign weights and provide short examples. | `topics` with `theme`, `weight`, `example_posts` |
+| [SentimentAgent](backend/agents/sentiment_agent.py) | Summarize dominant emotions, valence and changes in tone. | `dominant`, `valence`, `arc`, `rationale` |
+| [ProfileBuilder](backend/agents/profile_builder.py) | Synthesize the three outputs into a specific, evidence-grounded reflection in second person. Avoid clinical or offline-behavior claims. | Headline, summary, Big Five estimates, strengths, blind spots, topics and communication guidance |
+
+Prompt templates live in [backend/agents/prompts](backend/agents/prompts/). Each chain adds its output instructions and input data at runtime.
+
+- [Personality prompt](backend/agents/prompts/personality.txt) asks for evidence-driven scores and confidence from 0 to 1.
+- [Topics prompt](backend/agents/prompts/topics.txt) asks for weighted themes and examples.
+- [Sentiment prompt](backend/agents/prompts/sentiment.txt) asks for dominant tone, valence from -1 to 1 and an emotional arc.
+- [Profile merge prompt](backend/agents/prompts/profile_merge.txt) requests a warm, specific JSON profile grounded in the agent outputs.
+
+### Prompt excerpts
+
+```text
+PersonalityAgent
+Read the posts below and estimate OCEAN trait scores based on actual linguistic signals.
+For each trait also estimate your confidence (0 = wild guess, 1 = very clear evidence).
+
+TopicsAgent
+Cluster posts into themes with weights and examples.
+
+SentimentAgent
+Summarize dominant emotions, valence, and any notable shifts.
+
+ProfileBuilder
+Ground every claim in actual evidence from the posts.
+Do NOT diagnose mental health conditions.
+Do NOT make claims about offline behavior — only online presence.
+```
+
+The linked templates contain the complete instructions. The Python chains append JSON schemas and the formatted posts or agent outputs.
+
+Model scores and confidence are generated estimates. They have no clinical validation.
 
 ## 📂 Project structure
 
