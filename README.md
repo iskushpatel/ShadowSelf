@@ -60,29 +60,19 @@ The example configuration uses OpenAI's GPT-OSS 20B model hosted by Groq.
 
 ```mermaid
 flowchart LR
-    U[User] --> UI[React web app]
-    UI --> API[FastAPI routes]
-    API --> I[Source importers]
-    S[GitHub / Reddit RSS / Gmail / uploads] --> I
-    I --> DB[(PostgreSQL)]
-    API --> R[Read collected posts]
-    DB --> R
-    R --> O[LangChain orchestrator]
+    UI[React app] --> API[FastAPI]
+    API <--> DB[(PostgreSQL)]
+    API --> O[LangChain orchestrator]
     O --> P[PersonalityAgent]
     O --> T[TopicsAgent]
-    O --> E[SentimentAgent]
+    O --> S[SentimentAgent]
     P --> B[ProfileBuilder]
     T --> B
-    E --> B
-    P <--> G[Groq via ChatGroq]
-    T <--> G
-    E <--> G
-    B <--> G
-    B --> DB
-    DB --> API
+    S --> B
+    B --> API
 ```
 
-The analysis route runs the LangChain workflow asynchronously within the request. The three analysis chains receive the same formatted posts through `RunnablePassthrough.assign`; the profile builder receives their outputs. Celery and Redis scaffolding is separate from this active path.
+FastAPI imports and stores writing in PostgreSQL. During analysis, the three LangChain agents use Groq in parallel. ProfileBuilder combines their results, and FastAPI saves the reflection.
 
 ## LangChain agents and prompts
 
